@@ -7925,6 +7925,7 @@ function specialOpsCandidateInfoGlobal(payload,item){
   for(const player of payload.contributions||[]){
     let reason="";
     if(item.drawEnabled===false)reason="Losowanie wyłączone — przedmiot pozostaje w schowku";
+    else if((payload.exclusions||[]).some(row=>row.nickKey===player.nickKey))reason="Nieaktywny — wykluczony z losowań";
     else if(!(Number(player.weight)>0))reason="Brak wkładu — 0% szans";
     else if(!specialOpsPreferenceEnabledGlobal(payload,player.nickKey,item.itemKey))reason="Nie potrzebuje tego przedmiotu";
     else if(item.requiresPreviousAK47&&!(item.eligibleNickKeys||[]).includes(player.nickKey))reason="Nie otrzymał wcześniej AK47 z operacji";
@@ -7983,6 +7984,7 @@ function specialOpsRenderResultsGlobal(payload){
   const auditRows=(payload.audit||[]).filter(row=>row.action==="manual_close"||row.action==="departed_prizes_cancelled"||(row.action==="import_history"&&Number(row.details?.units)>0)||(row.action==="preference"&&row.actorKey!==row.targetNickKey)).slice(0,20);
   const auditHtml=auditRows.length?`<details class="special-ops-proof"><summary>📜 Historia zmian (${auditRows.length})</summary>${auditRows.map(row=>{
     const target=(payload.players||payload.contributions||[]).find(player=>player.nickKey===row.targetNickKey)?.nick||row.targetNickKey||"gracz";
+    if(row.action==="participation")return `<article><b>${escapeHtml(row.actor)} ${row.details?.excluded?"wykluczył z losowań":"przywrócił do losowań"}: ${escapeHtml(row.details?.nick||target)}</b><small>${specialOpsDateGlobal(row.createdAt)} · nieaktywność · dotyczy kolejnych losowań</small></article>`;
     if(row.action==="preference")return `<article><b>${escapeHtml(row.actor)} zmienił preferencję gracza ${escapeHtml(target)}${row.details?.itemName?` · ${escapeHtml(row.details.itemName)}`:""}</b><small>${specialOpsDateGlobal(row.createdAt)} · ${row.details?.enabled?"bierze udział":"nie potrzebuje"}</small></article>`;
     if(row.action==="import_history"){
       const confirmed=Math.max(0,Number(row.details?.confirmed)||0),mismatches=Math.max(0,Number(row.details?.mismatches)||0),pending=Math.max(0,Number(row.details?.pending)||0),transferred=confirmed+mismatches;
@@ -8018,13 +8020,26 @@ function specialOpsRenderAdminGlobal(payload){
   if(draw){draw.disabled=Boolean(pending)||!(payload.stash||[]).length||!(payload.contributions||[]).some(row=>Number(row.weight)>0);draw.textContent=pending?"⏳ Najpierw rozlicz obecną serię":"🎲 Rozlosuj cały schowek";}
   if(manual)manual.hidden=!(pending&&Number(payload.permissions?.adminTier)>=2);
   if(prefs){
+    const participationPlayers=[...new Map([...(payload.contributions||[]),...(payload.exclusions||[])].map(p=>[p.nickKey,p])).values()].sort((a,b)=>a.nick.localeCompare(b.nick,'pl'));
+    const excludedKeys=new Set((payload.exclusions||[]).map(p=>p.nickKey));
     const players=(payload.players?.length?payload.players:payload.contributions)||[],items=payload.items||[];
     prefs.innerHTML=`<details><summary>👥 Korekta preferencji gracza</summary><div class="special-ops-admin-pref-row"><select id="special-ops-admin-player" aria-label="Gracz">${players.map(row=>`<option value="${escapeHtml(row.nickKey)}">${escapeHtml(row.nick)}</option>`).join("")}</select><select id="special-ops-admin-item" aria-label="Przedmiot">${items.map(row=>`<option value="${escapeHtml(row.itemKey)}">${escapeHtml(row.itemName)}</option>`).join("")}</select><select id="special-ops-admin-enabled" aria-label="Udział"><option value="1">Bierze udział</option><option value="0">Nie potrzebuje</option></select><button type="button" id="special-ops-admin-pref-save">Zapisz korektę</button></div><small>Zmiana jest publicznie zapisywana wraz z nickiem administratora.</small></details>`;
+    prefs.insertAdjacentHTML("beforeend",`<details><summary>👥 Udział nieaktywnych graczy</summary><p class="muted">Odznacz gracza, aby wykluczyć go ze wszystkich kolejnych losowań. Zaznacz ponownie, aby przywrócić udział. Wkład i historia nagród pozostają zapisane.</p>${participationPlayers.map(player=>`<label class="special-participation-row"><input type="checkbox" data-special-participation="${escapeHtml(player.nickKey)}" ${excludedKeys.has(player.nickKey)?"":"checked"}> <span>${escapeHtml(player.nick)}${excludedKeys.has(player.nickKey)?" — wykluczony":""}</span></label>`).join("")}</details>`);
+    prefs.querySelectorAll('[data-special-participation]').forEach(input=>input.addEventListener('change',()=>specialOpsSaveParticipationGlobal(input)));
     el("special-ops-admin-pref-save")?.addEventListener("click",()=>specialOpsSavePreferenceGlobal(el("special-ops-admin-item").value,el("special-ops-admin-enabled").value==="1",el("special-ops-admin-player").value));
   }
 }
 
+async function specialOpsSaveParticipationGlobal(input){
+  const excluded=!input.checked;input.disabled=true;
+  try{await cloudflareApi('/admin/gang/special-operations/participation',{method:'POST',token:await cloudflareEnsureSession(),body:{nickKey:input.dataset.specialParticipation,excluded,requestId:makeRecipeNonce()}});specialOpsCacheGlobal=null;await loadSpecialOperationsGlobal({force:true});el('special-ops-admin-status').textContent=excluded?'✅ Gracz wykluczony z kolejnych losowań.':'✅ Gracz ponownie bierze udział w losowaniach.';}
+  catch(err){input.checked=excluded;el('special-ops-admin-status').textContent='❌ '+err.message;}
+  finally{input.disabled=false;}
+}
+
 function specialOpsRenderGlobal(payload){
+  const excludedBox=el('special-ops-exclusions');if(excludedBox){const rows=payload?.exclusions||[];excludedBox.hidden=!rows.length;excludedBox.textContent='Nieaktywni poza losowaniem: '+rows.map(x=>x.nick).join(', ');}
+
   if(!payload)return;specialOpsRenderSummaryGlobal(payload);specialOpsRenderPreferencesGlobal(payload);specialOpsRenderStashGlobal(payload);specialOpsRenderTransferGlobal(payload);specialOpsRenderResultsGlobal(payload);specialOpsRenderAdminGlobal(payload);
 }
 

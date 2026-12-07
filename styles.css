@@ -4537,3 +4537,5 @@ body.experimental-ui .garden-plot-attention{background:#b77726;box-shadow:0 2px 
 .garden-phase-sprite.garden-cress-placeholder,.garden-plot-sprite.garden-cress-placeholder{background-image:none!important;background:#dce8cf!important;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px dashed #78955f;border-radius:12px;color:#385329;font-size:48px}.garden-cress-placeholder small{font-size:12px;font-weight:700}
 
 .garden-result-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px;margin-bottom:14px}.garden-result-fields label{display:flex;flex-direction:column;gap:5px;min-width:0}.garden-result-fields input,.garden-result-fields select{width:100%;box-sizing:border-box;min-width:0}
+
+.special-participation-row{display:flex;align-items:center;gap:8px;padding:8px 0}.special-participation-row input{width:auto;flex:none}

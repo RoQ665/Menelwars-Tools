@@ -1,17 +1,17 @@
 "use strict";
 
-const CACHE = "menelwars-tools-v24.91";
+const CACHE = "menelwars-tools-v24.92";
 // Jednorazowy most z wersji 22.45. Przy następnym wydaniu wraca na false,
 // a o automacie decyduje już strona: samoczynnie tylko na ekranie głównym.
 const FORCE_THIS_RELEASE = false;
 const CORE_ASSETS = [
-  "./cress-growth-atlas-20261121.png?v=24.91",
+  "./cress-growth-atlas-20261121.png?v=24.92",
   "./",
   "./index.html",
-  "./styles.css?v=24.91",
+  "./styles.css?v=24.92",
   "./data.js?v=21.05",
-  "./app.js?v=24.91",
-  "./garden-growth.js?v=24.91",
+  "./app.js?v=24.92",
+  "./garden-growth.js?v=24.92",
   "./garden-reminder-view.js?v=24.81",
   "./drink-reminder-view.js?v=24.81",
   "./investment-reminder-view.js?v=24.63",
