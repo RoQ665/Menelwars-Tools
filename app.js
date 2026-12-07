@@ -7984,6 +7984,7 @@ function specialOpsRenderResultsGlobal(payload){
   const auditRows=(payload.audit||[]).filter(row=>row.action==="manual_close"||row.action==="departed_prizes_cancelled"||(row.action==="import_history"&&Number(row.details?.units)>0)||(row.action==="preference"&&row.actorKey!==row.targetNickKey)).slice(0,20);
   const auditHtml=auditRows.length?`<details class="special-ops-proof"><summary>📜 Historia zmian (${auditRows.length})</summary>${auditRows.map(row=>{
     const target=(payload.players||payload.contributions||[]).find(player=>player.nickKey===row.targetNickKey)?.nick||row.targetNickKey||"gracz";
+    if(row.action==="participation_import")return `<article><b>${escapeHtml(row.actor)} zaimportował nieaktywnych graczy</b><small>${specialOpsDateGlobal(row.createdAt)} · próg ${Number(row.details?.days)||3} dni · ${(row.details?.players||[]).map(p=>escapeHtml(p.nick)).join(", ")||"brak graczy spełniających próg"}</small></article>`;
     if(row.action==="participation")return `<article><b>${escapeHtml(row.actor)} ${row.details?.excluded?"wykluczył z losowań":"przywrócił do losowań"}: ${escapeHtml(row.details?.nick||target)}</b><small>${specialOpsDateGlobal(row.createdAt)} · nieaktywność · dotyczy kolejnych losowań</small></article>`;
     if(row.action==="preference")return `<article><b>${escapeHtml(row.actor)} zmienił preferencję gracza ${escapeHtml(target)}${row.details?.itemName?` · ${escapeHtml(row.details.itemName)}`:""}</b><small>${specialOpsDateGlobal(row.createdAt)} · ${row.details?.enabled?"bierze udział":"nie potrzebuje"}</small></article>`;
     if(row.action==="import_history"){
@@ -8025,9 +8026,30 @@ function specialOpsRenderAdminGlobal(payload){
     const players=(payload.players?.length?payload.players:payload.contributions)||[],items=payload.items||[];
     prefs.innerHTML=`<details><summary>👥 Korekta preferencji gracza</summary><div class="special-ops-admin-pref-row"><select id="special-ops-admin-player" aria-label="Gracz">${players.map(row=>`<option value="${escapeHtml(row.nickKey)}">${escapeHtml(row.nick)}</option>`).join("")}</select><select id="special-ops-admin-item" aria-label="Przedmiot">${items.map(row=>`<option value="${escapeHtml(row.itemKey)}">${escapeHtml(row.itemName)}</option>`).join("")}</select><select id="special-ops-admin-enabled" aria-label="Udział"><option value="1">Bierze udział</option><option value="0">Nie potrzebuje</option></select><button type="button" id="special-ops-admin-pref-save">Zapisz korektę</button></div><small>Zmiana jest publicznie zapisywana wraz z nickiem administratora.</small></details>`;
     prefs.insertAdjacentHTML("beforeend",`<details><summary>👥 Udział nieaktywnych graczy</summary><p class="muted">Odznacz gracza, aby wykluczyć go ze wszystkich kolejnych losowań. Zaznacz ponownie, aby przywrócić udział. Wkład i historia nagród pozostają zapisane.</p>${participationPlayers.map(player=>`<label class="special-participation-row"><input type="checkbox" data-special-participation="${escapeHtml(player.nickKey)}" ${excludedKeys.has(player.nickKey)?"":"checked"}> <span>${escapeHtml(player.nick)}${excludedKeys.has(player.nickKey)?" — wykluczony":""}</span></label>`).join("")}</details>`);
+    specialOpsMountActivityImportGlobal(prefs);
     prefs.querySelectorAll('[data-special-participation]').forEach(input=>input.addEventListener('change',()=>specialOpsSaveParticipationGlobal(input)));
     el("special-ops-admin-pref-save")?.addEventListener("click",()=>specialOpsSavePreferenceGlobal(el("special-ops-admin-item").value,el("special-ops-admin-enabled").value==="1",el("special-ops-admin-player").value));
   }
+}
+
+function specialOpsMountActivityImportGlobal(host){
+  host.insertAdjacentHTML('beforeend',`<details><summary>📥 Import nieaktywnych z listy członków</summary><p class="muted">Wklej całą stronę „Gang - Członkowie”. Import wykluczy osoby nieobecne co najmniej przez podaną liczbę dni. Nie przywraca automatycznie wcześniej wykluczonych graczy.</p><label>Nieobecność od ilu dni? <input id="special-activity-days" type="number" min="1" max="365" step="1" value="3"></label><textarea id="special-activity-text" rows="6" maxlength="100000" placeholder="Gang → Członkowie → skopiuj całą stronę"></textarea><button type="button" id="special-activity-preview">Sprawdź listę</button><div id="special-activity-status" role="status"></div><button type="button" id="special-activity-apply" hidden>Wyklucz wskazanych graczy</button></details>`);
+  let prepared=null;
+  const button=el('special-activity-preview'),apply=el('special-activity-apply'),status=el('special-activity-status'),text=el('special-activity-text'),days=el('special-activity-days');
+  const reset=()=>{prepared=null;apply.hidden=true;status.textContent='';};text.addEventListener('input',reset);days.addEventListener('input',reset);
+  button.addEventListener('click',async()=>{
+    if(!days.reportValidity())return;
+    const body={text:text.value,days:Number(days.value)};button.disabled=true;prepared=null;apply.hidden=true;status.textContent='Sprawdzam listę…';
+    try{const result=await cloudflareApi('/admin/gang/special-operations/activity-import',{method:'POST',token:await cloudflareEnsureSession(),body});
+      if(text.value!==body.text||Number(days.value)!==body.days){status.textContent='Dane się zmieniły. Sprawdź listę ponownie.';return;}
+      prepared=body;const rows=result.preview.players;status.innerHTML=`<p>Odczytano ${result.preview.total} członków. Próg: ${body.days} dni. Do wykluczenia: <b>${rows.length}</b>.</p>${rows.map(p=>`<div>${escapeHtml(p.nick)} — ${escapeHtml(p.activity)}</div>`).join('')}`;apply.hidden=!rows.length;
+    }catch(err){status.textContent='❌ '+err.message;}finally{button.disabled=false;}
+  });
+  apply.addEventListener('click',async()=>{
+    if(!prepared)return;apply.disabled=true;
+    try{await cloudflareApi('/admin/gang/special-operations/activity-import',{method:'POST',token:await cloudflareEnsureSession(),body:{...prepared,apply:true,requestId:makeRecipeNonce()}});specialOpsCacheGlobal=null;await loadSpecialOperationsGlobal({force:true});el('special-ops-admin-status').textContent='✅ Wykluczono nieaktywnych graczy z kolejnych losowań.';}
+    catch(err){status.textContent='❌ '+err.message;}finally{apply.disabled=false;}
+  });
 }
 
 async function specialOpsSaveParticipationGlobal(input){
