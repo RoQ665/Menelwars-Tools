@@ -8033,22 +8033,20 @@ function specialOpsRenderAdminGlobal(payload){
 }
 
 function specialOpsMountActivityImportGlobal(host){
-  host.insertAdjacentHTML('beforeend',`<details><summary>📥 Import nieaktywnych z listy członków</summary><p class="muted">Wklej całą stronę „Gang - Członkowie”. Import wykluczy osoby nieobecne co najmniej przez podaną liczbę dni. Nie przywraca automatycznie wcześniej wykluczonych graczy.</p><label>Nieobecność od ilu dni? <input id="special-activity-days" type="number" min="1" max="365" step="1" value="3"></label><textarea id="special-activity-text" rows="6" maxlength="100000" placeholder="Gang → Członkowie → skopiuj całą stronę"></textarea><button type="button" id="special-activity-preview">Sprawdź listę</button><div id="special-activity-status" role="status"></div><button type="button" id="special-activity-apply" class="primary-btn" hidden>Zapisz wykluczenia wskazanych graczy</button></details>`);
-  let prepared=null;
-  const button=el('special-activity-preview'),apply=el('special-activity-apply'),status=el('special-activity-status'),text=el('special-activity-text'),days=el('special-activity-days');
-  const reset=()=>{prepared=null;apply.hidden=true;status.textContent='';};text.addEventListener('input',reset);days.addEventListener('input',reset);
+  host.insertAdjacentHTML('beforeend',`<details><summary>📥 Import nieaktywnych z listy członków</summary><p class="muted">Wklej całą stronę „Gang - Członkowie”. Kliknięcie importu zapisuje wykluczenia osób nieobecnych co najmniej przez podaną liczbę dni i odznacza ich udział. Wcześniejsze wykluczenia pozostają zapisane.</p><label>Nieobecność od ilu dni? <input id="special-activity-days" type="number" min="1" max="365" step="1" value="3"></label><textarea id="special-activity-text" rows="6" maxlength="100000" placeholder="Gang → Członkowie → skopiuj całą stronę"></textarea><button type="button" class="primary-btn" id="special-activity-import">Importuj listę i zapisz wykluczenia</button><div id="special-activity-status" role="status"></div></details>`);
+  const button=el('special-activity-import'),status=el('special-activity-status'),text=el('special-activity-text'),days=el('special-activity-days');
   button.addEventListener('click',async()=>{
     if(!days.reportValidity())return;
-    const body={text:text.value,days:Number(days.value)};button.disabled=true;prepared=null;apply.hidden=true;status.textContent='Sprawdzam listę…';
-    try{const result=await cloudflareApi('/admin/gang/special-operations/activity-import',{method:'POST',token:await cloudflareEnsureSession(),body});
-      if(text.value!==body.text||Number(days.value)!==body.days){status.textContent='Dane się zmieniły. Sprawdź listę ponownie.';return;}
-      prepared=body;const rows=result.preview.players;status.innerHTML=`<p><b>Podgląd — wykluczenia nie są jeszcze zapisane.</b></p><p>Odczytano ${result.preview.total} członków. Próg: ${body.days} dni. Do wykluczenia: <b>${rows.length}</b>.</p>${rows.map(p=>`<div>${escapeHtml(p.nick)} — ${escapeHtml(p.activity)}</div>`).join('')}`;apply.hidden=!rows.length;
+    if(!text.value.trim()){status.textContent='Wklej całą listę członków gangu.';return;}
+    const body={text:text.value,days:Number(days.value),apply:true,requestId:makeRecipeNonce()};
+    button.disabled=true;status.textContent='Importuję i zapisuję wykluczenia…';
+    try{
+      const result=await cloudflareApi('/admin/gang/special-operations/activity-import',{method:'POST',token:await cloudflareEnsureSession(),body});
+      if(specialOpsLoadInFlightGlobal)await specialOpsLoadInFlightGlobal;
+      specialOpsCacheGlobal=null;const loaded=await loadSpecialOperationsGlobal({force:true});
+      if(!loaded){status.textContent='Wykluczenia zapisano. Odśwież stronę, aby zobaczyć aktualny udział graczy.';return;}
+      el('special-ops-admin-status').textContent='✅ Wykluczenia zapisane: '+(result.preview.players.map(p=>p.nick).join(', ')||'brak osób spełniających próg')+'.';
     }catch(err){status.textContent='❌ '+err.message;}finally{button.disabled=false;}
-  });
-  apply.addEventListener('click',async()=>{
-    if(!prepared)return;apply.disabled=true;
-    try{await cloudflareApi('/admin/gang/special-operations/activity-import',{method:'POST',token:await cloudflareEnsureSession(),body:{...prepared,apply:true,requestId:makeRecipeNonce()}});specialOpsCacheGlobal=null;await loadSpecialOperationsGlobal({force:true});el('special-ops-admin-status').textContent='✅ Wykluczono nieaktywnych graczy z kolejnych losowań.';}
-    catch(err){status.textContent='❌ '+err.message;}finally{apply.disabled=false;}
   });
 }
 
