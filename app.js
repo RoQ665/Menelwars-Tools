@@ -7984,7 +7984,7 @@ function specialOpsRenderResultsGlobal(payload){
   const auditRows=(payload.audit||[]).filter(row=>row.action==="manual_close"||row.action==="departed_prizes_cancelled"||(row.action==="import_history"&&Number(row.details?.units)>0)||(row.action==="preference"&&row.actorKey!==row.targetNickKey)).slice(0,20);
   const auditHtml=auditRows.length?`<details class="special-ops-proof"><summary>📜 Historia zmian (${auditRows.length})</summary>${auditRows.map(row=>{
     const target=(payload.players||payload.contributions||[]).find(player=>player.nickKey===row.targetNickKey)?.nick||row.targetNickKey||"gracz";
-    if(row.action==="participation_import")return `<article><b>${escapeHtml(row.actor)} zaimportował nieaktywnych graczy</b><small>${specialOpsDateGlobal(row.createdAt)} · próg ${Number(row.details?.days)||3} dni · ${(row.details?.players||[]).map(p=>escapeHtml(p.nick)).join(", ")||"brak graczy spełniających próg"}</small></article>`;
+    if(row.action==="participation_import")return `<article><b>${escapeHtml(row.actor)} zaimportował nieaktywnych graczy</b><small>${specialOpsDateGlobal(row.createdAt)} · próg ${Number(row.details?.days)||3} dni · ${(row.details?.players||[]).map(p=>escapeHtml(p.nick)).join(", ")||"brak graczy spełniających próg"}${row.details?.restored?.length?` · przywrócono: ${row.details.restored.map(p=>escapeHtml(p.nick)).join(', ')}`:''}</small></article>`;
     if(row.action==="participation")return `<article><b>${escapeHtml(row.actor)} ${row.details?.excluded?"wykluczył z losowań":"przywrócił do losowań"}: ${escapeHtml(row.details?.nick||target)}</b><small>${specialOpsDateGlobal(row.createdAt)} · nieaktywność · dotyczy kolejnych losowań</small></article>`;
     if(row.action==="preference")return `<article><b>${escapeHtml(row.actor)} zmienił preferencję gracza ${escapeHtml(target)}${row.details?.itemName?` · ${escapeHtml(row.details.itemName)}`:""}</b><small>${specialOpsDateGlobal(row.createdAt)} · ${row.details?.enabled?"bierze udział":"nie potrzebuje"}</small></article>`;
     if(row.action==="import_history"){
@@ -8033,7 +8033,7 @@ function specialOpsRenderAdminGlobal(payload){
 }
 
 function specialOpsMountActivityImportGlobal(host){
-  host.insertAdjacentHTML('beforeend',`<details><summary>📥 Import nieaktywnych z listy członków</summary><p class="muted">Wklej całą stronę „Gang - Członkowie”. Kliknięcie importu zapisuje wykluczenia osób nieobecnych co najmniej przez podaną liczbę dni i odznacza ich udział. Wcześniejsze wykluczenia pozostają zapisane.</p><label>Nieobecność od ilu dni? <input id="special-activity-days" type="number" min="1" max="365" step="1" value="3"></label><textarea id="special-activity-text" rows="6" maxlength="100000" placeholder="Gang → Członkowie → skopiuj całą stronę"></textarea><button type="button" class="primary-btn" id="special-activity-import">Importuj listę i zapisz wykluczenia</button><div id="special-activity-status" role="status"></div></details>`);
+  host.insertAdjacentHTML('beforeend',`<details><summary>📥 Import nieaktywnych z listy członków</summary><p class="muted">Wklej całą stronę „Gang - Członkowie”. Kliknięcie importu zapisuje wykluczenia osób nieobecnych co najmniej przez podaną liczbę dni i odznacza ich udział. Kolejny import przywraca aktywnych graczy wykluczonych przez import. Ręczne wykluczenia pozostają zapisane.</p><label>Nieobecność od ilu dni? <input id="special-activity-days" type="number" min="1" max="365" step="1" value="3"></label><textarea id="special-activity-text" rows="6" maxlength="100000" placeholder="Gang → Członkowie → skopiuj całą stronę"></textarea><button type="button" class="primary-btn" id="special-activity-import">Importuj listę i zapisz wykluczenia</button><div id="special-activity-status" role="status"></div></details>`);
   const button=el('special-activity-import'),status=el('special-activity-status'),text=el('special-activity-text'),days=el('special-activity-days');
   button.addEventListener('click',async()=>{
     if(!days.reportValidity())return;
@@ -8045,7 +8045,7 @@ function specialOpsMountActivityImportGlobal(host){
       if(specialOpsLoadInFlightGlobal)await specialOpsLoadInFlightGlobal;
       specialOpsCacheGlobal=null;const loaded=await loadSpecialOperationsGlobal({force:true});
       if(!loaded){status.textContent='Wykluczenia zapisano. Odśwież stronę, aby zobaczyć aktualny udział graczy.';return;}
-      el('special-ops-admin-status').textContent='✅ Wykluczenia zapisane: '+(result.preview.players.map(p=>p.nick).join(', ')||'brak osób spełniających próg')+'.';
+      el('special-ops-admin-status').textContent='✅ Wykluczenia zapisane: '+(result.preview.players.map(p=>p.nick).join(', ')||'brak osób spełniających próg')+'. Przywrócono udział: '+((result.preview.restored||[]).map(p=>p.nick).join(', ')||'nikt')+'.';
     }catch(err){status.textContent='❌ '+err.message;}finally{button.disabled=false;}
   });
 }
