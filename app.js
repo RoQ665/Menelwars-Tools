@@ -8033,7 +8033,7 @@ function specialOpsRenderAdminGlobal(payload){
 }
 
 function specialOpsMountActivityImportGlobal(host){
-  host.insertAdjacentHTML('beforeend',`<details><summary>📥 Import nieaktywnych z listy członków</summary><p class="muted">Wklej całą stronę „Gang - Członkowie”. Import wykluczy osoby nieobecne co najmniej przez podaną liczbę dni. Nie przywraca automatycznie wcześniej wykluczonych graczy.</p><label>Nieobecność od ilu dni? <input id="special-activity-days" type="number" min="1" max="365" step="1" value="3"></label><textarea id="special-activity-text" rows="6" maxlength="100000" placeholder="Gang → Członkowie → skopiuj całą stronę"></textarea><button type="button" id="special-activity-preview">Sprawdź listę</button><div id="special-activity-status" role="status"></div><button type="button" id="special-activity-apply" hidden>Wyklucz wskazanych graczy</button></details>`);
+  host.insertAdjacentHTML('beforeend',`<details><summary>📥 Import nieaktywnych z listy członków</summary><p class="muted">Wklej całą stronę „Gang - Członkowie”. Import wykluczy osoby nieobecne co najmniej przez podaną liczbę dni. Nie przywraca automatycznie wcześniej wykluczonych graczy.</p><label>Nieobecność od ilu dni? <input id="special-activity-days" type="number" min="1" max="365" step="1" value="3"></label><textarea id="special-activity-text" rows="6" maxlength="100000" placeholder="Gang → Członkowie → skopiuj całą stronę"></textarea><button type="button" id="special-activity-preview">Sprawdź listę</button><div id="special-activity-status" role="status"></div><button type="button" id="special-activity-apply" class="primary-btn" hidden>Zapisz wykluczenia wskazanych graczy</button></details>`);
   let prepared=null;
   const button=el('special-activity-preview'),apply=el('special-activity-apply'),status=el('special-activity-status'),text=el('special-activity-text'),days=el('special-activity-days');
   const reset=()=>{prepared=null;apply.hidden=true;status.textContent='';};text.addEventListener('input',reset);days.addEventListener('input',reset);
@@ -8042,7 +8042,7 @@ function specialOpsMountActivityImportGlobal(host){
     const body={text:text.value,days:Number(days.value)};button.disabled=true;prepared=null;apply.hidden=true;status.textContent='Sprawdzam listę…';
     try{const result=await cloudflareApi('/admin/gang/special-operations/activity-import',{method:'POST',token:await cloudflareEnsureSession(),body});
       if(text.value!==body.text||Number(days.value)!==body.days){status.textContent='Dane się zmieniły. Sprawdź listę ponownie.';return;}
-      prepared=body;const rows=result.preview.players;status.innerHTML=`<p>Odczytano ${result.preview.total} członków. Próg: ${body.days} dni. Do wykluczenia: <b>${rows.length}</b>.</p>${rows.map(p=>`<div>${escapeHtml(p.nick)} — ${escapeHtml(p.activity)}</div>`).join('')}`;apply.hidden=!rows.length;
+      prepared=body;const rows=result.preview.players;status.innerHTML=`<p><b>Podgląd — wykluczenia nie są jeszcze zapisane.</b></p><p>Odczytano ${result.preview.total} członków. Próg: ${body.days} dni. Do wykluczenia: <b>${rows.length}</b>.</p>${rows.map(p=>`<div>${escapeHtml(p.nick)} — ${escapeHtml(p.activity)}</div>`).join('')}`;apply.hidden=!rows.length;
     }catch(err){status.textContent='❌ '+err.message;}finally{button.disabled=false;}
   });
   apply.addEventListener('click',async()=>{
@@ -8060,7 +8060,7 @@ async function specialOpsSaveParticipationGlobal(input){
 }
 
 function specialOpsRenderGlobal(payload){
-  const excludedBox=el('special-ops-exclusions');if(excludedBox){const rows=payload?.exclusions||[];excludedBox.hidden=!rows.length;excludedBox.textContent='Nieaktywni poza losowaniem: '+rows.map(x=>x.nick).join(', ');}
+  const excludedBox=el('special-ops-exclusions');if(excludedBox){const rows=payload?.exclusions||[];excludedBox.hidden=false;excludedBox.textContent='Nieaktywni poza losowaniem: '+(rows.map(x=>x.nick).join(', ')||'brak zapisanych wykluczeń');}
 
   if(!payload)return;specialOpsRenderSummaryGlobal(payload);specialOpsRenderPreferencesGlobal(payload);specialOpsRenderStashGlobal(payload);specialOpsRenderTransferGlobal(payload);specialOpsRenderResultsGlobal(payload);specialOpsRenderAdminGlobal(payload);
 }
@@ -8089,6 +8089,10 @@ async function specialOpsImportGlobal(kind){
 
 async function specialOpsDrawGlobal(){
   const payload=specialOpsCacheGlobal;if(!payload)return;const status=el("special-ops-admin-status"),total=(payload.stash||[]).reduce((sum,row)=>sum+Number(row.quantity||0),0);
+  if(String(el('special-activity-text')?.value||'').trim()){
+    if(status)status.textContent='Najpierw zapisz wykluczenia z wklejonej listy albo wyczyść formularz importu. Sam podgląd nie zmienia udziału graczy.';
+    el('special-activity-text')?.closest('details')?.setAttribute('open','');return;
+  }
   if(!window.confirm(`Rozlosować cały schowek (${total} szt.)? Wyniki zostaną zapisane na stałe i nie można ich losować ponownie.`))return;
   if(status)status.textContent="⏳ Trwa bezpieczne losowanie całego schowka…";
   try{const result=await cloudflareApi("/admin/gang/special-operations/draw",{method:"POST",token:await cloudflareEnsureSession(),body:{requestId:makeRecipeNonce()}});if(status)status.textContent=`✅ Rozdzielono ${result.drawCount} szt. między ${result.winnerCount} graczy. Teraz przekaż przedmioty w grze i zaimportuj Historię.`;specialOpsCacheGlobal=null;await loadSpecialOperationsGlobal({force:true});}
